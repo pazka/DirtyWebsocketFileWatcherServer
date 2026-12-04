@@ -48,6 +48,21 @@ const next = (client, event, ms = 8000) => new Promise((resolve, reject) => {
     client.once(event, data => { clearTimeout(t); resolve(data) })
 })
 
+// fs.writeFileSync truncates the file, then writes it: the server's watcher can fire in between, read a
+// truncated file and broadcast it (today's behaviour, kept). So wait, with the same timeout, for the
+// "list-updated" that carries the whole content, and fail on anything that is not a truncated read of it.
+const nextContent = (client, content, ms = 8000) => new Promise((resolve, reject) => {
+    const seen = []
+    const done = (err, data) => { clearTimeout(t); client.off('list-updated', on); err ? reject(err) : resolve(data) }
+    const t = setTimeout(() => done(new Error('timeout waiting for list-updated ' + JSON.stringify(content) + ', got ' + JSON.stringify(seen))), ms)
+    const on = data => {
+        seen.push(data)
+        if (data === content) done(null, data)
+        else if (typeof data !== 'string' || !content.startsWith(data)) done(new assert.AssertionError({actual: data, expected: content, operator: 'strictEqual', message: 'list-updated is neither the file content nor a truncated read of it'}))
+    }
+    client.on('list-updated', on)
+})
+
 before(async () => {
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'dwfws-'))
     fs.writeFileSync(path.join(work, 'test.txt'), 'initial\n')
@@ -63,7 +78,7 @@ test('a change to ./test.txt is broadcast to every client as "list-updated"', as
     const a = await connect()
     const b = await connect()
     try {
-        const got = Promise.all([next(a, 'list-updated'), next(b, 'list-updated')])
+        const got = Promise.all([nextContent(a, 'room-1\nroom-2\n'), nextContent(b, 'room-1\nroom-2\n')])
         fs.writeFileSync(path.join(work, 'test.txt'), 'room-1\nroom-2\n')
         assert.deepEqual(await got, ['room-1\nroom-2\n', 'room-1\nroom-2\n'])
     } finally {
@@ -134,7 +149,7 @@ test('CORS: a cross-origin Engine.IO 3 polling handshake is allowed (origin echo
 })
 
 async function bothEvents(c, content) {
-    const list = next(c, 'list-updated')
+    const list = nextContent(c, content)
     fs.writeFileSync(path.join(work, 'test.txt'), content)
     assert.equal(await list, content)
     const ports = next(c, 'ports-updated')

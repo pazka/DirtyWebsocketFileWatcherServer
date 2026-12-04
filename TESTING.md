@@ -32,6 +32,10 @@ websocket (Engine.IO 3) and a minimal fetch-based Engine.IO 4 client (the protoc
 no extra dependency) both receive `list-updated` and `ports-updated`; a cross-origin EIO3 polling handshake
 is allowed (origin echoed, with credentials), as Socket.IO 2 did.
 
+The file-change tests wait (8 s) for the `list-updated` that carries the whole new content: `writeFileSync`
+truncates then writes, so the server may first broadcast a truncated read (`''`), which is today's behaviour.
+Any other value fails the test at once (hub #55: this used to be a flaky failure, `actual: ''`).
+
 ## Upgrade ranking (2026-10-19)
 
 `npm audit` on master: **19 advisories (6 critical, 7 high, 2 moderate, 4 low)**. `npm outdated`: express
