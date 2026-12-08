@@ -198,10 +198,9 @@ test('the watched path cannot be chosen: the CLI argument is ignored, only ./tes
         fs.writeFileSync(path.join(work, 'other.txt'), 'not watched')
         await new Promise(r => setTimeout(r, 500))
         assert.equal(received, null)
+        const list = nextContent(c, 'watched')
         fs.writeFileSync(path.join(work, 'test.txt'), 'watched')
-        const until = Date.now() + 5000
-        while (received === null && Date.now() < until) await new Promise(r => setTimeout(r, 20))
-        assert.equal(received, 'watched')
+        assert.equal(await list, 'watched')
     } finally {
         c.close()
     }
